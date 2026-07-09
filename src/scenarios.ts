@@ -1,4 +1,5 @@
 import type { AudioStreamer } from "./AudioStreamer.js";
+import { enableKeyboard } from "./keyboard.js";
 import type { ScenarioName } from "./types.js";
 
 export interface ScenarioContext {
@@ -26,10 +27,11 @@ export interface Scenario {
 export const scenarios: Record<ScenarioName, Scenario> = {
   echo: {
     name: "echo",
-    description: "Echo inbound audio back to the caller and report timing stats.",
+    description:
+      "Echo inbound audio back to the caller and report timing stats.",
     run: ({ streamer, hangupAfter }) => {
       streamer.onDialStatus((status) => {
-        console.log("📡 dialStatus:", status.status);
+        console.log("📡 dialStatus:", status.status, new Date());
         if (status.status === "Connected") {
           console.log("▶️  Starting echo...");
           streamer.sendEcho();
@@ -127,6 +129,19 @@ export const scenarios: Record<ScenarioName, Scenario> = {
           );
           streamer.startStreaming("pcm16", false);
 
+          // Interactive controls while the stream is running.
+          console.log("⌨️  Press [i] to send interruption (Ctrl+C to quit)");
+          const disableKeys = enableKeyboard({
+            i: () => {
+              const p = streamer.getStreamProgress();
+              console.log(
+                `⚡ INTERRUPTION @ pos=${p.position}/${p.total} (${p.percent}%), ` +
+                  `sent=${p.bytesSent}B (~${p.playbackSeconds.toFixed(1)}s)`,
+              );
+              streamer.interruption();
+            },
+          });
+
           // Periodic buffer snapshot so timing/throughput is observable.
           const monitor = setInterval(() => {
             const p = streamer.getStreamProgress();
@@ -136,7 +151,10 @@ export const scenarios: Record<ScenarioName, Scenario> = {
                 `sent=${p.bytesSent}B (~${p.playbackSeconds.toFixed(1)}s)`,
             );
           }, 1000);
-          streamer.io?.on("disconnect", () => clearInterval(monitor));
+          streamer.io?.on("disconnect", () => {
+            clearInterval(monitor);
+            disableKeys();
+          });
 
           scheduleHangup(streamer, hangupAfter);
         }
@@ -165,7 +183,8 @@ export const scenarios: Record<ScenarioName, Scenario> = {
 
   "ring-hangup": {
     name: "ring-hangup",
-    description: "Place the call, wait for ringing, then hang up (signalling test).",
+    description:
+      "Place the call, wait for ringing, then hang up (signalling test).",
     run: ({ streamer, hangupAfter }) => {
       const delay = hangupAfter > 0 ? hangupAfter : 4;
       streamer.onDialStatus((status) => {

@@ -104,7 +104,11 @@ async function main(): Promise<void> {
 
     console.log("✅ Connected. Waiting for dial status...\n");
   } catch (error) {
-    console.error("❌ Call failed:", error instanceof Error ? error.message : error);
+    console.error(
+      "❌ Call failed:",
+      error instanceof Error ? error.message : error,
+    );
+
     streamer.close();
     process.exit(1);
   }
